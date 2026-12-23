@@ -157,6 +157,9 @@ func (c *Client) BindWithSyntax(uuid [16]byte, major, minor uint16, transferSynt
 
 	var ackHeader header.CommonHeader
 	structure.UnpackLE(headerBuf, &ackHeader)
+	if err := checkFragLength(ackHeader.FragLength); err != nil {
+		return err
+	}
 
 	// Read body regardless of packet type
 	bodyLen := ackHeader.FragLength - 16
@@ -177,6 +180,10 @@ func (c *Client) BindWithSyntax(uuid [16]byte, major, minor uint16, transferSynt
 
 	if ackHeader.PacketType != header.PktTypeBindAck {
 		return fmt.Errorf("expected BindAck (12), got %d", ackHeader.PacketType)
+	}
+
+	if err := validateBindAck(body); err != nil {
+		return err
 	}
 
 	if build.Debug {
@@ -770,6 +777,9 @@ func (c *Client) BindAuth(uuid [16]byte, major, minor uint16, creds *session.Cre
 
 	var ackHeader header.CommonHeader
 	structure.UnpackLE(readBuf[:16], &ackHeader)
+	if err := checkFragLength(ackHeader.FragLength); err != nil {
+		return err
+	}
 
 	if ackHeader.FragLength > 65535 {
 		return fmt.Errorf("BindAck too large: %d", ackHeader.FragLength)
@@ -783,6 +793,10 @@ func (c *Client) BindAuth(uuid [16]byte, major, minor uint16, creds *session.Cre
 
 	if ackHeader.PacketType != header.PktTypeBindAck {
 		return fmt.Errorf("expected BindAck, got %d", ackHeader.PacketType)
+	}
+
+	if err := validateBindAck(readBuf[16:ackHeader.FragLength]); err != nil {
+		return err
 	}
 
 	// Capture AssocGroup from BindAck body (offset 4 in body)
@@ -846,6 +860,9 @@ func (c *Client) BindAuth(uuid [16]byte, major, minor uint16, creds *session.Cre
 	}
 
 	structure.UnpackLE(readBuf[:16], &ackHeader)
+	if err := checkFragLength(ackHeader.FragLength); err != nil {
+		return err
+	}
 	if ackHeader.PacketType == header.PktTypeFault {
 		// Read fault body
 		// Fault PDU body: AllocHint(4), ContextID(2), CancelCount(1), Reserved(1), Status(4)
@@ -994,6 +1011,9 @@ func (c *Client) BindAuthMulti(bindings []InterfaceBinding, creds *session.Crede
 
 	var ackHeader header.CommonHeader
 	structure.UnpackLE(readBuf[:16], &ackHeader)
+	if err := checkFragLength(ackHeader.FragLength); err != nil {
+		return err
+	}
 
 	if ackHeader.FragLength > 65535 {
 		return fmt.Errorf("BindAck too large")
@@ -1007,56 +1027,8 @@ func (c *Client) BindAuthMulti(bindings []InterfaceBinding, creds *session.Crede
 		return fmt.Errorf("expected BindAck, got %d", ackHeader.PacketType)
 	}
 
-	// Parse BindAck body to check results
-	// Body: BindAckHeader(8) + PortAddr(...) + Padding + Results(...)
-	// We read the whole body into readBuf[16:FragLen]
-
-	// Skip BindAckHeader (MaxXmit etc) - 8 bytes
-	// Then PortAddr (string)
-	// PortAddr is a port_any_t: length(2) + string(length)
-	if ackHeader.FragLength > 24 {
-		portLen := binary.LittleEndian.Uint16(readBuf[24:26])
-		// Skip PortAddr
-		offset := 26 + int(portLen)
-		// Per [MS-RPCE], PortAddr is followed by optional padding to 4-byte-align the
-		// ResultList (which begins with nResults, 1 byte).
-
-		// Parse ResultList: nResults(1) + Reserved(3) + N * Result(24).
-		// Each Result is Result(2) + Reason(2) + TransferSyntax(UUID 16 + Ver 4) = 24 bytes.
-		// Auth info is at the end of the PDU (AuthLength bytes), so we parse forward from the
-		// known ResultList start and rely on nResults matching the contexts we sent.
-
-		if build.Debug {
-			log.Printf("[D] RPC: Parsing BindAck results (offset %d)", offset)
-		}
-
-		// Try to read results
-		if offset < int(ackHeader.FragLength) {
-			// Align offset
-			if offset%4 != 0 {
-				offset += 4 - (offset % 4)
-			}
-
-			if offset < int(ackHeader.FragLength) {
-				nResults := readBuf[offset]
-				offset++
-				offset += 3 // Reserved
-
-				if build.Debug {
-					log.Printf("[D] RPC: BindAck returned %d results", nResults)
-				}
-
-				for i := 0; i < int(nResults); i++ {
-					if offset+24 > int(ackHeader.FragLength) {
-						break
-					}
-					res := binary.LittleEndian.Uint16(readBuf[offset : offset+2])
-					reason := binary.LittleEndian.Uint16(readBuf[offset+2 : offset+4])
-					fmt.Printf("[D] RPC: Bind Result %d: Result=%d (0=Ack), Reason=%d\n", i, res, reason)
-					offset += 24
-				}
-			}
-		}
+	if err := validateBindAck(readBuf[16:ackHeader.FragLength]); err != nil {
+		return err
 	}
 
 	if ackHeader.AuthLength == 0 {
@@ -1097,6 +1069,9 @@ func (c *Client) BindAuthMulti(bindings []InterfaceBinding, creds *session.Crede
 	}
 
 	structure.UnpackLE(readBuf[:16], &ackHeader)
+	if err := checkFragLength(ackHeader.FragLength); err != nil {
+		return err
+	}
 	if ackHeader.PacketType == header.PktTypeFault {
 		return fmt.Errorf("bind failed with RPC Fault")
 	}
@@ -1212,6 +1187,9 @@ func (c *Client) BindAuthKerberos(uuid [16]byte, major, minor uint16, creds *ses
 
 	var ackHeader header.CommonHeader
 	structure.UnpackLE(readBuf[:16], &ackHeader)
+	if err := checkFragLength(ackHeader.FragLength); err != nil {
+		return err
+	}
 
 	if ackHeader.FragLength > 65535 {
 		return fmt.Errorf("BindAck too large: %d", ackHeader.FragLength)
@@ -1243,6 +1221,10 @@ func (c *Client) BindAuthKerberos(uuid [16]byte, major, minor uint16, creds *ses
 
 	if ackHeader.PacketType != header.PktTypeBindAck {
 		return fmt.Errorf("expected BindAck, got %d", ackHeader.PacketType)
+	}
+
+	if err := validateBindAck(readBuf[16:ackHeader.FragLength]); err != nil {
+		return err
 	}
 
 	// Capture AssocGroup
@@ -1462,6 +1444,9 @@ func (c *Client) BindAuthKerberosWithHandler(uuid [16]byte, major, minor uint16,
 
 	var ackHeader header.CommonHeader
 	structure.UnpackLE(readBuf[:16], &ackHeader)
+	if err := checkFragLength(ackHeader.FragLength); err != nil {
+		return err
+	}
 
 	if ackHeader.FragLength > 65535 {
 		return fmt.Errorf("BindAck too large: %d", ackHeader.FragLength)
@@ -1491,6 +1476,10 @@ func (c *Client) BindAuthKerberosWithHandler(uuid [16]byte, major, minor uint16,
 
 	if ackHeader.PacketType != header.PktTypeBindAck {
 		return fmt.Errorf("expected BindAck, got %d", ackHeader.PacketType)
+	}
+
+	if err := validateBindAck(readBuf[16:ackHeader.FragLength]); err != nil {
+		return err
 	}
 
 	// Capture AssocGroup
