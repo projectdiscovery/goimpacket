@@ -354,6 +354,10 @@ func (s *session) sign(pkt []byte) []byte {
 }
 
 func (s *session) verify(pkt []byte) (ok bool) {
+	if s.verifier == nil {
+		return false
+	}
+
 	p := PacketCodec(pkt)
 
 	signature := append([]byte{}, p.Signature()...)

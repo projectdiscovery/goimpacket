@@ -52,3 +52,27 @@ func TestEncryptionWithoutCipherReturnsError(t *testing.T) {
 		})
 	}
 }
+
+func TestSignedResponseWithoutVerifierReturnsError(t *testing.T) {
+	for name, flags := range map[string]uint16{
+		"guest":     SMB2_SESSION_FLAG_IS_GUEST,
+		"anonymous": SMB2_SESSION_FLAG_IS_NULL,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := &conn{}
+			c.session = &session{conn: c, sessionFlags: flags, sessionId: 7}
+
+			pkt := make([]byte, 64)
+			p := PacketCodec(pkt)
+			p.SetProtocolId()
+			p.SetStructureSize()
+			p.SetFlags(SMB2_FLAGS_SERVER_TO_REDIR | SMB2_FLAGS_SIGNED)
+			p.SetMessageId(1)
+			p.SetSessionId(7)
+
+			if err := c.tryVerify(pkt, false); err == nil {
+				t.Error("verifying a signed response must fail")
+			}
+		})
+	}
+}
