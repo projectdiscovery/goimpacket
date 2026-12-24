@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/sha512"
+	"errors"
 	"fmt"
 	"hash"
 
@@ -353,6 +354,10 @@ func (s *session) sign(pkt []byte) []byte {
 }
 
 func (s *session) verify(pkt []byte) (ok bool) {
+	if s.verifier == nil {
+		return false
+	}
+
 	p := PacketCodec(pkt)
 
 	signature := append([]byte{}, p.Signature()...)
@@ -373,6 +378,10 @@ func (s *session) verify(pkt []byte) (ok bool) {
 }
 
 func (s *session) encrypt(pkt []byte) ([]byte, error) {
+	if s.encrypter == nil {
+		return nil, errors.New("server requires encryption but the session has no cipher")
+	}
+
 	nonce := make([]byte, s.encrypter.NonceSize())
 
 	_, err := rand.Read(nonce)
@@ -400,6 +409,10 @@ func (s *session) encrypt(pkt []byte) ([]byte, error) {
 }
 
 func (s *session) decrypt(pkt []byte) ([]byte, error) {
+	if s.decrypter == nil {
+		return nil, errors.New("server sent an encrypted message but the session has no cipher")
+	}
+
 	t := TransformCodec(pkt)
 
 	c := append(t.EncryptedData(), t.Signature()...)
