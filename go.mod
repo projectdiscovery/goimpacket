@@ -1,6 +1,6 @@
 module github.com/projectdiscovery/goimpacket
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/Mzack9999/gopacket v0.0.0-20260327212258-d211b432c22b
@@ -17,10 +17,10 @@ require (
 	github.com/oiweiwei/go-msrpc v1.2.12
 	github.com/oiweiwei/gokrb5.fork/v9 v9.0.6
 	github.com/rs/zerolog v1.32.0
-	golang.org/x/crypto v0.52.0
-	golang.org/x/net v0.55.0
-	golang.org/x/term v0.43.0
-	golang.org/x/text v0.37.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
+	golang.org/x/term v0.48.0
+	golang.org/x/text v0.44.0
 	software.sslmate.com/src/go-pkcs12 v0.7.2
 )
 
@@ -33,5 +33,5 @@ require (
 	github.com/mattn/go-colorable v0.1.13 // indirect
 	github.com/mattn/go-isatty v0.0.19 // indirect
 	github.com/oiweiwei/go-smb2.fork v1.0.0 // indirect
-	golang.org/x/sys v0.45.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 )
